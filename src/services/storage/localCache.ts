@@ -179,10 +179,7 @@ export const localCache = {
   getSettings(identity?: StorageIdentity): AppSettings {
     const target = identity || activeIdentity;
     const scopedKey = getScopedKey('settings', target);
-    let raw = safeGetItem(scopedKey);
-    if (!raw && target.scope === 'guest') {
-      raw = safeGetItem(LEGACY_KEYS.SETTINGS);
-    }
+    const raw = safeGetItem(scopedKey);
     if (!raw) return { ...DEFAULT_SETTINGS };
 
     try {
@@ -211,10 +208,7 @@ export const localCache = {
   getCalendarDays(identity?: StorageIdentity): Record<string, any> {
     const target = identity || activeIdentity;
     const scopedKey = getScopedKey('calendar_days', target);
-    let raw = safeGetItem(scopedKey);
-    if (!raw && target.scope === 'guest') {
-      raw = safeGetItem(LEGACY_KEYS.CALENDAR_DAYS);
-    }
+    const raw = safeGetItem(scopedKey);
     if (!raw) return {};
 
     try {
@@ -242,6 +236,11 @@ export const localCache = {
     safeSetItem(key, JSON.stringify(updated));
   },
 
+  setCalendarDays(daysMap: Record<string, any>, identity?: StorageIdentity): void {
+    const key = getScopedKey('calendar_days', identity);
+    safeSetItem(key, JSON.stringify(daysMap));
+  },
+
   deleteCalendarDay(date: string, identity?: StorageIdentity): void {
     const key = getScopedKey('calendar_days', identity);
     const current = this.getCalendarDays(identity);
@@ -252,10 +251,7 @@ export const localCache = {
   getTimeEntries(identity?: StorageIdentity): Record<string, any> {
     const target = identity || activeIdentity;
     const scopedKey = getScopedKey('time_entries', target);
-    let raw = safeGetItem(scopedKey);
-    if (!raw && target.scope === 'guest') {
-      raw = safeGetItem(LEGACY_KEYS.TIME_ENTRIES);
-    }
+    const raw = safeGetItem(scopedKey);
     if (!raw) return {};
 
     try {
@@ -267,6 +263,11 @@ export const localCache = {
       // JSON error
     }
     return {};
+  },
+
+  setTimeEntries(entriesMap: Record<string, any>, identity?: StorageIdentity): void {
+    const key = getScopedKey('time_entries', identity);
+    safeSetItem(key, JSON.stringify(entriesMap));
   },
 
   saveTimeEntry(date: string, entry: any, identity?: StorageIdentity): void {

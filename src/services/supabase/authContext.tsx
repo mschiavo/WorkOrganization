@@ -152,9 +152,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (client) {
       await client.auth.signOut().catch(() => {});
     }
-    if (isGuest) {
-      localCache.clearUserData({ scope: 'guest' });
-    }
+    // Ensure logged-out/guest view is 100% clean
+    localCache.clearUserData({ scope: 'guest' });
+    localCache.clearLegacyUnclaimedData();
     setUser(null);
     setSession(null);
     setIsGuest(false);

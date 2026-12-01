@@ -133,12 +133,6 @@ export const workDataService = {
 
     try {
       const pendingMutations = localCache.getPendingMutations(identity);
-      const pendingDayDates = new Set(
-        pendingMutations.filter((m) => m.type === 'save_day_status').map((m) => m.date)
-      );
-      const pendingEntryDates = new Set(
-        pendingMutations.filter((m) => m.type === 'save_time_entry').map((m) => m.date)
-      );
 
       // Load Calendar Days
       const { data: daysData } = await client
@@ -149,33 +143,30 @@ export const workDataService = {
         .lte('date', endDate);
 
       if (daysData && Array.isArray(daysData)) {
-        const remoteDaysToSave: Record<string, CalendarDayInfo> = {};
+        const authoritativeDays: Record<string, CalendarDayInfo> = {};
         for (const row of daysData) {
-          // If this date has an uncommitted local pending edit, preserve local!
-          if (pendingDayDates.has(row.date)) {
-            continue;
-          }
-
-          const localExisting = days[row.date];
-          const remoteTime = new Date(row.updated_at || 0).getTime();
-          const localTime = new Date(localExisting?.updatedAt || 0).getTime();
-
-          // Last-Write-Wins: accept remote if it's newer or local has no timestamp
-          if (!localExisting || remoteTime >= localTime) {
-            const remoteDay: CalendarDayInfo = {
-              date: row.date,
-              status: row.status as DayStatus,
-              notes: row.notes ?? undefined,
-              isConfirmed: row.is_confirmed ?? false,
-              updatedAt: row.updated_at,
+          authoritativeDays[row.date] = {
+            date: row.date,
+            status: row.status as DayStatus,
+            notes: row.notes ?? undefined,
+            isConfirmed: row.is_confirmed ?? false,
+            updatedAt: row.updated_at,
+          };
+        }
+        // Preserve any uncommitted local pending mutations
+        for (const m of pendingMutations) {
+          if (m.type === 'save_day_status' && m.date) {
+            authoritativeDays[m.date] = {
+              date: m.date,
+              status: m.payload.status,
+              notes: m.payload.notes,
+              isConfirmed: m.payload.isConfirmed,
+              updatedAt: m.payload.updatedAt || m.clientTimestamp,
             };
-            days[row.date] = remoteDay;
-            remoteDaysToSave[row.date] = remoteDay;
           }
         }
-        if (Object.keys(remoteDaysToSave).length > 0) {
-          localCache.saveCalendarDays(remoteDaysToSave, identity);
-        }
+        days = authoritativeDays;
+        localCache.setCalendarDays(authoritativeDays, identity);
       }
 
       // Load Time Entries
@@ -187,35 +178,30 @@ export const workDataService = {
         .lte('date', endDate);
 
       if (timeEntriesData && Array.isArray(timeEntriesData)) {
-        const remoteEntriesToSave: Record<string, StoredTimeEntry> = {};
+        const authoritativeEntries: Record<string, StoredTimeEntry> = {};
         for (const row of timeEntriesData) {
-          if (pendingEntryDates.has(row.date)) {
-            continue;
-          }
-
-          const localExisting = timeEntries[row.date];
-          const remoteTime = new Date(row.updated_at || 0).getTime();
-          const localTime = new Date(localExisting?.updatedAt || 0).getTime();
-
-          if (!localExisting || remoteTime >= localTime) {
-            const remoteEntry: StoredTimeEntry = {
-              date: row.date,
-              morningIn: row.morning_in ?? undefined,
-              lunchOut: row.lunch_out ?? undefined,
-              lunchIn: row.lunch_in ?? undefined,
-              eveningOut: row.evening_out ?? undefined,
-              permissionMinutes: row.permission_minutes ?? 0,
-              canteenUsed: row.canteen_used ?? false,
-              isSmartWork: row.is_smart_work ?? false,
-              updatedAt: row.updated_at,
+          authoritativeEntries[row.date] = {
+            date: row.date,
+            morningIn: row.morning_in ?? undefined,
+            lunchOut: row.lunch_out ?? undefined,
+            lunchIn: row.lunch_in ?? undefined,
+            eveningOut: row.evening_out ?? undefined,
+            permissionMinutes: row.permission_minutes ?? 0,
+            canteenUsed: row.canteen_used ?? false,
+            isSmartWork: row.is_smart_work ?? false,
+            updatedAt: row.updated_at,
+          };
+        }
+        for (const m of pendingMutations) {
+          if (m.type === 'save_time_entry' && m.date) {
+            authoritativeEntries[m.date] = {
+              date: m.date,
+              ...m.payload,
             };
-            timeEntries[row.date] = remoteEntry;
-            remoteEntriesToSave[row.date] = remoteEntry;
           }
         }
-        if (Object.keys(remoteEntriesToSave).length > 0) {
-          localCache.saveTimeEntries(remoteEntriesToSave, identity);
-        }
+        timeEntries = authoritativeEntries;
+        localCache.setTimeEntries(authoritativeEntries, identity);
       }
     } catch {
       // Supabase query failed, return cached local data
